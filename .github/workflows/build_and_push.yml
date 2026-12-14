@@ -1,43 +1,44 @@
-name: Build and push Docker images
+name: Trixie trial build
 
 on:
-  workflow_dispatch:
   push:
+    branches: [ci-trixie]
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
-  build_and_push:
+  build_and_test:
     runs-on: ubuntu-latest
+    timeout-minutes: 350
     steps:
-    - name: Check out code
-      uses: actions/checkout@v4
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v3
-    - name: Login to GitHub Container Registry
-      uses: docker/login-action@v3
+    - uses: actions/checkout@v4
+    - uses: docker/setup-buildx-action@v3
+      with:
+        driver-opts: env.BUILDKIT_STEP_LOG_MAX_SIZE=104857600
+    - uses: docker/login-action@v3
       with:
         registry: ghcr.io
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    - name: Test
-      uses: docker/build-push-action@v6
-      with:
-        target: test
-        context: .
-        load: true
-        build-args: |
-          NUM_BUILD_CORES=4
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
-    - name: Build and push
+    # The image and the cache come first: a failure in the test stage must not discard the build.
+    - name: Build and push the runtime image
       uses: docker/build-push-action@v6
       with:
         target: runtime
         context: .
         push: true
-        tags: |
-          ghcr.io/${{ github.repository }}:3.4.1-trixie
-          ghcr.io/${{ github.repository }}:latest
+        tags: ghcr.io/r3myg/docker-openms:3.4.1-trixie
         build-args: |
           NUM_BUILD_CORES=4
         cache-from: type=gha
         cache-to: type=gha,mode=max
+    - name: Test
+      uses: docker/build-push-action@v6
+      with:
+        target: test
+        context: .
+        build-args: |
+          NUM_BUILD_CORES=4
+        cache-from: type=gha
